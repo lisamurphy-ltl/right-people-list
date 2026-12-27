@@ -13,6 +13,8 @@
  */
 
 import { useState } from "react";
+import { useAuth } from "@/_core/hooks/useAuth";
+import { useCheckoutConsent } from "@/components/useCheckoutConsent";
 import { Lock, Zap, LogIn, X } from "lucide-react";
 import { getLoginUrl } from "@/const";
 import { trpc } from "@/lib/trpc";
@@ -47,6 +49,8 @@ const PLAN_LABEL: Record<string, string> = {
 };
 
 export default function PaywallGate({ sub, isAuthenticated, children, onAllowed }: Props) {
+  const { user } = useAuth();
+  const { askCheckout, checkoutDialog } = useCheckoutConsent(user?.email);
   const [showModal, setShowModal] = useState(false);
   const dialogRef = useFocusTrap(showModal, () => setShowModal(false));
 
@@ -77,6 +81,7 @@ export default function PaywallGate({ sub, isAuthenticated, children, onAllowed 
         {children}
       </div>
 
+      {checkoutDialog}
       {showModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4"
           style={{ background: "oklch(0 0 0 / 0.75)", backdropFilter: "blur(4px)" }}
@@ -145,7 +150,7 @@ export default function PaywallGate({ sub, isAuthenticated, children, onAllowed 
                   </div>
 
                   <button
-                    onClick={() => topUpMutation.mutate()}
+                    onClick={() => { setShowModal(false); askCheckout(choice => topUpMutation.mutate(choice)); }}
                     disabled={topUpMutation.isPending}
                     className="flex items-center justify-center gap-2 w-full py-3 rounded font-bold text-sm mb-2"
                     style={{ background: "oklch(0.78 0.18 85)", color: "oklch(0.13 0.012 260)", fontFamily: "Archivo, sans-serif" }}>
@@ -154,7 +159,7 @@ export default function PaywallGate({ sub, isAuthenticated, children, onAllowed 
 
                   {sub?.plan === "free" && (
                     <button
-                      onClick={() => checkoutMutation.mutate({ plan: "pro" })}
+                      onClick={() => { setShowModal(false); askCheckout(choice => checkoutMutation.mutate({ ...choice, plan: "pro" })); }}
                       disabled={checkoutMutation.isPending}
                       className="flex items-center justify-center gap-2 w-full py-3 rounded font-bold text-sm mb-3"
                       style={{ background: "oklch(0.22 0.012 260)", color: "oklch(0.80 0.008 260)", border: "1px solid oklch(0.32 0.012 260)", fontFamily: "Archivo, sans-serif" }}>

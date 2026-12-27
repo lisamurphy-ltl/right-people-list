@@ -76,14 +76,14 @@ const choice = z.object({ email: EMAIL_SCHEMA, cart_consent: z.boolean().optiona
 
 // Stripe rejects customer_email together with customer. Verify the saved address
 // before recording permission; never update billing details from a browser field.
-async function consentMetadata(customerId: string, account: string | null | undefined, input?: z.infer<typeof choice>) {
+async function consentMetadata(customerId: string, account: string | null | undefined, input?: z.infer<typeof choice>): Promise<Record<string, string>> {
   if (input?.cart_consent !== true) return {};
   const customer = await getStripe().customers.retrieve(customerId);
   if (customer.deleted || !account || input.email !== account.trim().toLowerCase() ||
       input.email !== customer.email?.trim().toLowerCase()) {
     throw new Error("Billing and account emails differ. Continue without a reminder or contact support.");
   }
-  return { cart_consent: "yes" };
+  return { cart_consent: "yes", cart_policy: "three_v1" };
 }
 const PASSWORD_SCHEMA = z.string().min(8, "Password must be at least 8 characters");
 

@@ -27,7 +27,7 @@ export function useCheckoutConsent(email?: string | null) {
         </label>
         {!email && <p role="alert">Sign in with an email address to check out.</p>}
         <label className="block">
-          <input type="checkbox" name="cart_consent" autoComplete="off" /> Email me a reminder if I don’t finish this checkout (optional).
+          <input type="checkbox" name="cart_consent" autoComplete="off" /> Email me up to three reminders about this checkout if I don’t finish. I can opt out at any time.
         </label>
         <button type="submit" className="mr-4 font-bold" disabled={!email}>Continue to Stripe</button>
         <button type="button" onClick={() => ref.current?.close()}>Cancel</button>
