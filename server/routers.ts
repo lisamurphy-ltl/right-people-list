@@ -72,6 +72,19 @@ function buildIcpQueryFromAnswers(a: IcpAnswers): { query: string; titles: strin
 }
 
 const EMAIL_SCHEMA = z.string().trim().toLowerCase().email();
+const choice = z.object({ email: EMAIL_SCHEMA, cart_consent: z.boolean().optional() });
+
+// Stripe rejects customer_email together with customer. Verify the saved address
+// before recording permission; never update billing details from a browser field.
+async function consentMetadata(customerId: string, account: string | null | undefined, input?: z.infer<typeof choice>) {
+  if (input?.cart_consent !== true) return {};
+  const customer = await getStripe().customers.retrieve(customerId);
+  if (customer.deleted || !account || input.email !== account.trim().toLowerCase() ||
+      input.email !== customer.email?.trim().toLowerCase()) {
+    throw new Error("Billing and account emails differ. Continue without a reminder or contact support.");
+  }
+  return { cart_consent: "yes" };
+}
 const PASSWORD_SCHEMA = z.string().min(8, "Password must be at least 8 characters");
 
 async function issueSession(ctx: { req: any; res: any }, userId: number) {
@@ -171,7 +184,7 @@ export const appRouter = router({
     }),
 
     createCheckout: protectedProcedure
-      .input(z.object({ plan: z.enum(["pro", "pro_plus", "agency"]) }))
+      .input(choice.extend({ plan: z.enum(["pro", "pro_plus", "agency"]) }))
       .mutation(async ({ ctx, input }) => {
         const priceId = PRICE_IDS[input.plan];
         if (!priceId) throw new Error(`Stripe price ID not configured for plan: ${input.plan}`);
@@ -191,13 +204,14 @@ export const appRouter = router({
 
         const session = await getStripe().checkout.sessions.create({
           customer: customerId,
+          after_expiration: { recovery: { enabled: true } },
           payment_method_types: ["card"],
           line_items: [{ price: priceId, quantity: 1 }],
           mode: "subscription",
           allow_promotion_codes: true,
           success_url: `${process.env.VITE_APP_URL ?? "https://localhost:3000"}/dashboard?upgraded=1`,
           cancel_url: `${process.env.VITE_APP_URL ?? "https://localhost:3000"}/pricing`,
-          metadata: { userId: String(ctx.user.id), plan: input.plan },
+          metadata: { userId: String(ctx.user.id), plan: input.plan, ...await consentMetadata(customerId, ctx.user.email, input) },
         });
 
         return { url: session.url };
@@ -213,7 +227,7 @@ export const appRouter = router({
       return { url: session.url };
     }),
 
-    createTopUpCheckout: protectedProcedure.mutation(async ({ ctx }) => {
+    createTopUpCheckout: protectedProcedure.input(choice.optional()).mutation(async ({ ctx, input }) => {
       if (!TOP_UP_PRICE_ID) throw new Error("Lead top-up is not configured yet.");
 
       const sub = await getOrCreateSubscription(ctx.user.id);
@@ -231,13 +245,14 @@ export const appRouter = router({
 
       const session = await getStripe().checkout.sessions.create({
         customer: customerId,
+        after_expiration: { recovery: { enabled: true } },
         payment_method_types: ["card"],
         line_items: [{ price: TOP_UP_PRICE_ID, quantity: 1 }],
         mode: "payment",
         allow_promotion_codes: true,
         success_url: `${process.env.VITE_APP_URL ?? "https://localhost:3000"}/dashboard?topup_session={CHECKOUT_SESSION_ID}`,
         cancel_url: `${process.env.VITE_APP_URL ?? "https://localhost:3000"}/pricing`,
-        metadata: { userId: String(ctx.user.id), product: "lead_topup" },
+        metadata: { userId: String(ctx.user.id), product: "lead_topup", ...await consentMetadata(customerId, ctx.user.email, input) },
       });
 
       return { url: session.url };
@@ -262,7 +277,7 @@ export const appRouter = router({
 
   // ── Prompt Pack (one-time $49 purchase) ──────────────────────────────────
   promptPack: router({
-    createCheckout: protectedProcedure.mutation(async ({ ctx }) => {
+    createCheckout: protectedProcedure.input(choice.optional()).mutation(async ({ ctx, input }) => {
       const sub = await getOrCreateSubscription(ctx.user.id);
       let customerId = sub.stripeCustomerId ?? undefined;
 
@@ -278,6 +293,7 @@ export const appRouter = router({
 
       const session = await getStripe().checkout.sessions.create({
         customer: customerId,
+        after_expiration: { recovery: { enabled: true } },
         payment_method_types: ["card"],
         line_items: [{
           price_data: {
@@ -295,7 +311,7 @@ export const appRouter = router({
         allow_promotion_codes: true,
         success_url: `${process.env.VITE_APP_URL ?? "https://localhost:3000"}/download?session_id={CHECKOUT_SESSION_ID}`,
         cancel_url: `${process.env.VITE_APP_URL ?? "https://localhost:3000"}/pricing`,
-        metadata: { userId: String(ctx.user.id), product: "prompt_pack" },
+        metadata: { userId: String(ctx.user.id), product: "prompt_pack", ...await consentMetadata(customerId, ctx.user.email, input) },
       });
 
       return { url: session.url };

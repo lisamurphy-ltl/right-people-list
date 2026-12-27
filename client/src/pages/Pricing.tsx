@@ -1,3 +1,4 @@
+import { useCheckoutConsent } from "@/components/useCheckoutConsent";
 import { useState } from "react";
 import { trpc } from "@/lib/trpc";
 import { useAuth } from "@/_core/hooks/useAuth";
@@ -71,7 +72,8 @@ function FeatureList({ features, locked }: { features: string[]; locked: string[
 }
 
 export default function Pricing() {
-  const { isAuthenticated } = useAuth();
+  const { user, isAuthenticated } = useAuth();
+  const { askCheckout, checkoutDialog } = useCheckoutConsent(user?.email);
   const [selectedPaid, setSelectedPaid] = useState<typeof PAID_OPTIONS[number]["key"]>("monthly");
 
   const promptPackMutation = trpc.promptPack.createCheckout.useMutation({
@@ -95,8 +97,8 @@ export default function Pricing() {
 
   const handlePaidCTA = () => {
     if (!isAuthenticated) { window.location.href = getLoginUrl(); return; }
-    if (selectedPaid === "monthly") checkoutMutation.mutate({ plan: "pro" });
-    else topUpMutation.mutate();
+    if (selectedPaid === "monthly") askCheckout(choice => checkoutMutation.mutate({ ...choice, plan: "pro" }));
+    else askCheckout(choice => topUpMutation.mutate(choice));
   };
 
   const paidPending = checkoutMutation.isPending || topUpMutation.isPending;
@@ -104,6 +106,7 @@ export default function Pricing() {
 
   return (
     <div className="min-h-screen" style={{ background: "oklch(0.13 0.012 260)" }}>
+      {checkoutDialog}
       <a href="#main-content" className="skip-link">Skip to main content</a>
       {/* Nav */}
       <nav className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 py-4"
@@ -211,7 +214,7 @@ export default function Pricing() {
             <button
               onClick={() => {
                 if (!isAuthenticated) { window.location.href = getLoginUrl(); return; }
-                promptPackMutation.mutate();
+                askCheckout(choice => promptPackMutation.mutate(choice));
               }}
               disabled={promptPackMutation.isPending}
               className="w-full py-3 rounded font-bold text-sm transition-all"

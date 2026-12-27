@@ -1,3 +1,4 @@
+import { useCheckoutConsent } from "@/components/useCheckoutConsent";
 import { useAuth } from "@/_core/hooks/useAuth";
 import { trpc } from "@/lib/trpc";
 import { useState, useCallback, useEffect, useRef } from "react";
@@ -71,6 +72,7 @@ function contactStatusLabel(lead: { notAFit?: boolean; lastContactedAt?: Date | 
 
 export default function Dashboard() {
   const { user, isAuthenticated, loading } = useAuth();
+  const { askCheckout, checkoutDialog } = useCheckoutConsent(user?.email);
   const [showAddModal, setShowAddModal] = useState(false);
   const [editingIcp, setEditingIcp] = useState(false);
 
@@ -244,6 +246,7 @@ export default function Dashboard() {
 
   return (
     <div className="min-h-screen" style={{ background: "oklch(0.13 0.012 260)" }}>
+      {checkoutDialog}
       <a href="#main-content" className="skip-link">Skip to main content</a>
       {/* Nav */}
       <nav aria-label="Main" className="fixed top-0 left-0 right-0 z-50 flex items-center justify-between px-6 py-4"
@@ -317,8 +320,8 @@ export default function Dashboard() {
             {usagePct > 80 && (
               <div className="mt-2 flex items-center gap-2 text-xs flex-wrap" style={{ color: "oklch(0.65 0.22 25)" }}>
                 <AlertCircle size={12} /> Running low —
-                <button onClick={() => topUpCheckoutMutation.mutate()} className="underline font-semibold">buy 100 more leads ($27)</button>
-                {plan === "free" && (<>or <button onClick={() => checkoutMutation.mutate({ plan: "pro" })} className="underline font-semibold">go Pro ($17/mo)</button></>)}
+                <button onClick={() => askCheckout(choice => topUpCheckoutMutation.mutate(choice))} className="underline font-semibold">buy 100 more leads ($27)</button>
+                {plan === "free" && (<>or <button onClick={() => askCheckout(choice => checkoutMutation.mutate({ ...choice, plan: "pro" }))} className="underline font-semibold">go Pro ($17/mo)</button></>)}
               </div>
             )}
           </div>
@@ -332,7 +335,7 @@ export default function Dashboard() {
               <button
                 onClick={() => {
                   const next = plan === "free" ? "pro" : plan === "pro" ? "pro_plus" : "agency";
-                  checkoutMutation.mutate({ plan: next as "pro" | "pro_plus" | "agency" });
+                  askCheckout(choice => checkoutMutation.mutate({ ...choice, plan: next as "pro" | "pro_plus" | "agency" }));
                 }}
                 className="flex items-center gap-2 px-4 py-2 rounded text-sm font-bold transition-all"
                 style={{ background: "oklch(0.78 0.18 85 / 0.15)", color: "oklch(0.78 0.18 85)", border: "1px solid oklch(0.78 0.18 85 / 0.4)", fontFamily: "Archivo, sans-serif" }}
@@ -556,12 +559,12 @@ export default function Dashboard() {
                 </p>
               </div>
               <div className="flex gap-2 flex-wrap">
-                <button onClick={() => topUpCheckoutMutation.mutate()}
+                <button onClick={() => askCheckout(choice => topUpCheckoutMutation.mutate(choice))}
                   className="px-5 py-2.5 rounded font-bold text-sm whitespace-nowrap"
                   style={{ background: "oklch(0.22 0.012 260)", color: "oklch(0.80 0.008 260)", border: "1px solid oklch(0.32 0.012 260)", fontFamily: "Archivo, sans-serif" }}>
                   Top Up — $27
                 </button>
-                <button onClick={() => checkoutMutation.mutate({ plan: "pro" })}
+                <button onClick={() => askCheckout(choice => checkoutMutation.mutate({ ...choice, plan: "pro" }))}
                   className="px-5 py-2.5 rounded font-bold text-sm whitespace-nowrap"
                   style={{ background: "oklch(0.78 0.18 85)", color: "oklch(0.13 0.012 260)", fontFamily: "Archivo, sans-serif" }}>
                   Go Pro — $17/mo
