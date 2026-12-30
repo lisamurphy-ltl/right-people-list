@@ -1,4 +1,4 @@
-import { and, eq, inArray, isNotNull, like, ne, or } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, like, ne, or } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
 import { enrichmentJobs, icpProfiles, InsertEnrichmentJob, InsertLead, InsertScrapedLeadIndexRow, InsertSubscription, leads, scrapedLeadsIndex, subscriptions, users } from "../drizzle/schema";
 import { ENV } from './_core/env';
@@ -61,6 +61,33 @@ export async function touchLastSignedIn(userId: number) {
   const db = await getDb();
   if (!db) return;
   await db.update(users).set({ lastSignedIn: new Date() }).where(eq(users.id, userId));
+}
+
+export async function touchLastActive(userId: number) {
+  const db = await getDb();
+  if (!db) return;
+  await db.update(users).set({ lastActiveAt: new Date() }).where(eq(users.id, userId));
+}
+
+/** Owner's Users page. Selects named columns only, so passwordHash never leaves the server. */
+export async function listUsersForAdmin() {
+  const db = await getDb();
+  if (!db) throw new Error("Database not available");
+  return db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      createdAt: users.createdAt,
+      lastSignedIn: users.lastSignedIn,
+      lastActiveAt: users.lastActiveAt,
+      plan: subscriptions.plan,
+      status: subscriptions.status,
+      leadsUsed: subscriptions.leadsUsed,
+    })
+    .from(users)
+    .leftJoin(subscriptions, eq(subscriptions.userId, users.id))
+    .orderBy(desc(users.createdAt), desc(users.id));
 }
 
 // ── Subscriptions ──────────────────────────────────────────────────────────

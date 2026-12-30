@@ -255,6 +255,9 @@ export default function Dashboard() {
           <span className="text-sm px-3 py-1 rounded-full" style={{ background: "oklch(0.20 0.012 260)", color: PLAN_COLOR[plan], border: `1px solid ${PLAN_COLOR[plan]}40`, fontFamily: "Archivo, sans-serif", fontWeight: 700 }}>
             <span className="sr-only">Current plan: </span>{PLAN_LABEL[plan]}
           </span>
+          {user?.role === "admin" && (
+            <a href="/admin/users" className="text-sm font-semibold" style={{ color: "oklch(0.78 0.18 85)" }}>Users</a>
+          )}
           <span className="text-sm" style={{ color: "oklch(0.60 0.008 260)" }}>{user?.name}</span>
         </div>
       </nav>

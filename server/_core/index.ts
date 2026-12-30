@@ -5,6 +5,8 @@ import net from "net";
 import { createExpressMiddleware } from "@trpc/server/adapters/express";
 import { appRouter } from "../routers";
 import { createContext } from "./context";
+import { getUserByEmail } from "../db";
+import { ENV } from "./env";
 import { runMigrations } from "./migrate";
 import { handleStripeWebhook } from "../stripeWebhook";
 import { serveStatic, setupVite } from "./vite";
@@ -28,8 +30,19 @@ async function findAvailablePort(startPort: number = 3000): Promise<number> {
   throw new Error(`No available port found starting from ${startPort}`);
 }
 
+/** Says in the logs whether the Users page has an owner who can open it. */
+async function logOwnerAccountStatus() {
+  try {
+    const owner = ENV.ownerEmail ? await getUserByEmail(ENV.ownerEmail) : undefined;
+    console.log(`[Admin] Owner account: ${owner ? owner.role : "not created yet"}`);
+  } catch (error) {
+    console.warn("[Admin] Could not check the owner account:", error);
+  }
+}
+
 async function startServer() {
   await runMigrations();
+  await logOwnerAccountStatus();
 
   const app = express();
   const server = createServer(app);

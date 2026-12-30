@@ -2,6 +2,22 @@ import { useState } from "react";
 import { useLocation } from "wouter";
 import { trpc } from "@/lib/trpc";
 
+const EMAIL_MESSAGE = "Please enter your full email address, like name@company.com.";
+const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
+
+/** Validation failures arrive as a JSON list; show only the plain sentence. */
+function friendlyError(message: string): string {
+  if (!message.trim().startsWith("[")) return message;
+  try {
+    const issue = JSON.parse(message)[0];
+    if (issue?.path?.[0] === "email") return EMAIL_MESSAGE;
+    if (issue?.path?.[0] === "password") return "Your password needs at least 8 characters.";
+  } catch {
+    // fall through to the general message
+  }
+  return "Something didn't look right. Please check your details and try again.";
+}
+
 export default function Login() {
   const [, setLocation] = useLocation();
   const [mode, setMode] = useState<"login" | "signup">("login");
@@ -16,7 +32,7 @@ export default function Login() {
       await utils.auth.me.invalidate();
       setLocation("/dashboard");
     },
-    onError: (err) => setError(err.message),
+    onError: (err) => setError(friendlyError(err.message)),
   });
 
   const signupMutation = trpc.auth.signup.useMutation({
@@ -24,7 +40,7 @@ export default function Login() {
       await utils.auth.me.invalidate();
       setLocation("/dashboard");
     },
-    onError: (err) => setError(err.message),
+    onError: (err) => setError(friendlyError(err.message)),
   });
 
   const pending = loginMutation.isPending || signupMutation.isPending;
@@ -32,10 +48,23 @@ export default function Login() {
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+    const cleanEmail = email.trim();
+    if (!EMAIL_PATTERN.test(cleanEmail)) {
+      setError(EMAIL_MESSAGE);
+      return;
+    }
+    if (!password) {
+      setError("Please enter your password.");
+      return;
+    }
+    if (mode === "signup" && password.length < 8) {
+      setError("Your password needs at least 8 characters.");
+      return;
+    }
     if (mode === "login") {
-      loginMutation.mutate({ email, password });
+      loginMutation.mutate({ email: cleanEmail, password });
     } else {
-      signupMutation.mutate({ email, password, name: name || undefined });
+      signupMutation.mutate({ email: cleanEmail, password, name: name.trim() || undefined });
     }
   };
 
@@ -114,15 +143,19 @@ export default function Login() {
           </button>
         </form>
 
-        <p className="mt-6 text-center text-sm" style={{ color: "oklch(0.60 0.008 260)" }}>
-          {mode === "login" ? "Don't have an account? " : "Already have an account? "}
+        <div className="mt-6 pt-6 text-center" style={{ borderTop: "1px solid oklch(0.26 0.012 260)" }}>
+          <p className="text-sm mb-3" style={{ color: "oklch(0.75 0.008 260)" }}>
+            {mode === "login" ? "New here? Create your account first." : "Already have an account?"}
+          </p>
           <button
+            type="button"
             onClick={() => { setError(null); setMode(mode === "login" ? "signup" : "login"); }}
-            style={{ color: "oklch(0.60 0.20 255)", fontWeight: 600 }}
+            className="w-full py-3 rounded font-bold text-sm"
+            style={{ border: "1px solid oklch(0.78 0.18 85)", color: "oklch(0.78 0.18 85)", fontFamily: "Archivo, sans-serif" }}
           >
-            {mode === "login" ? "Sign up" : "Log in"}
+            {mode === "login" ? "Sign Up" : "Log In"}
           </button>
-        </p>
+        </div>
       </div>
     </main>
   );

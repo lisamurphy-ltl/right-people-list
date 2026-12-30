@@ -6,7 +6,7 @@ import { getSessionCookieOptions } from "./_core/cookies";
 import { hashPassword, verifyPassword } from "./_core/password";
 import { sdk } from "./_core/sdk";
 import { systemRouter } from "./_core/systemRouter";
-import { protectedProcedure, publicProcedure, router } from "./_core/trpc";
+import { adminProcedure, protectedProcedure, publicProcedure, router } from "./_core/trpc";
 import {
   addBonusLeadsOnce,
   createLead,
@@ -20,6 +20,7 @@ import {
   getOrCreateSubscription,
   getUserByEmail,
   incrementLeadsUsed,
+  listUsersForAdmin,
   markLeadsExported,
   PLAN_LIMITS,
   saveIcpProfile,
@@ -31,6 +32,7 @@ import {
 import { apolloEnrich, guessEmail } from "./enrichment";
 import { searchLinkedInProfiles } from "./leadSearch";
 import { logLeadsToSheet, SheetLeadRow } from "./sheetLog";
+import { notifyOwnerOfSignup } from "./signupAlert";
 
 // Company-size descriptor a real LinkedIn bio might actually contain as
 // literal text — headcount ranges themselves never appear in profile snippets.
@@ -71,7 +73,7 @@ function buildIcpQueryFromAnswers(a: IcpAnswers): { query: string; titles: strin
   return { query, titles, industries };
 }
 
-const EMAIL_SCHEMA = z.string().trim().toLowerCase().email();
+const EMAIL_SCHEMA = z.string().trim().toLowerCase().email("Please enter your full email address, like name@company.com.");
 const PASSWORD_SCHEMA = z.string().min(8, "Password must be at least 8 characters");
 
 async function issueSession(ctx: { req: any; res: any }, userId: number) {
@@ -133,6 +135,7 @@ export const appRouter = router({
         if (!user) throw new Error("Failed to create account.");
 
         await issueSession(ctx, user.id);
+        void notifyOwnerOfSignup({ name: user.name, email: user.email });
         return user;
       }),
 
@@ -154,6 +157,11 @@ export const appRouter = router({
       ctx.res.clearCookie(COOKIE_NAME, { ...cookieOptions, maxAge: -1 });
       return { success: true } as const;
     }),
+  }),
+
+  // ── Owner only ────────────────────────────────────────────────────────────
+  admin: router({
+    users: adminProcedure.query(() => listUsersForAdmin()),
   }),
 
   // ── Subscription ──────────────────────────────────────────────────────────

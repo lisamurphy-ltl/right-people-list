@@ -14,6 +14,9 @@ export const users = mysqlTable("users", {
   createdAt: timestamp("createdAt").defaultNow().notNull(),
   updatedAt: timestamp("updatedAt").defaultNow().onUpdateNow().notNull(),
   lastSignedIn: timestamp("lastSignedIn").defaultNow().notNull(),
+  // Updated while a signed-in user is using the app (sessions last a year, so
+  // lastSignedIn alone goes stale). Null until their first visit after launch.
+  lastActiveAt: timestamp("lastActiveAt"),
 });
 
 export type User = typeof users.$inferSelect;
